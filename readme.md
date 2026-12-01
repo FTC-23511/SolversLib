@@ -4,21 +4,19 @@ An updated and maintained fork of FTCLib, used by 500+ FTC robootics teams
 
 Project led by FTC 23511, Seattle Solvers.
 
-### SolversLib Leads:
-- Arush Y (Owner) - [FTC 23511](https://www.seattlesolvers.com/)
-- Saket T - [FTC 23511](https://www.seattlesolvers.com/)
-### SolversLib Contributors:
-- Oscar C - [Dairy Foundation](https://github.com/Dairy-Foundation)
-  - Special thanks to Oscar for hosting SolversLib on the Dairy Foundation!
-- Noam - [FTC 23644](https://www.youtube.com/@SkeletonArmy23644)
-- Daniel - FTC 7854
-- Nv7 - [FTC 21229](https://www.stem-bridge.org/home)
-- Lucas B - FTC 15215, 22407, and 24736
-- Suchir R - [FTC 19448](https://www.instagram.com/xbots_ftc/)
-### Docs Contributors:
-- Arush Y (Owner) - [FTC 23511](https://www.seattlesolvers.com/)
-- Dohun - [FTC 22489](https://www.youtube.com/@GNCEDiamond22489)
-- Rowan M - [FTC 3805](https://atomic.ehrobotics.org/index.html)
+### Maintainer
+SolversLib is currently maintained by **Arush Y** ([FTC 23511](https://www.seattlesolvers.com/)), the owner and founder of SolversLib.
+
+### Contributors
+Thank you to everyone who has contributed to SolversLib! Bigger bubbles mean more commits.
+
+<a href="https://github.com/FTC-23511/SolversLib/graphs/contributors">
+  <img src=".github/contributors.svg" alt="SolversLib contributors" width="520" />
+</a>
+
+Special thanks to Oscar C for hosting SolversLib on the [Dairy Foundation](https://github.com/Dairy-Foundation)!
+
+We're always looking for new contributors, and we actively review [pull requests](https://github.com/FTC-23511/SolversLib/pulls) and [issues](https://github.com/FTC-23511/SolversLib/issues). We're also looking for people to help with the docs, which live in the [SolversLib-Docs](https://github.com/FTC-23511/SolversLib-Docs) repo.
 
 ---
 ## Resources
