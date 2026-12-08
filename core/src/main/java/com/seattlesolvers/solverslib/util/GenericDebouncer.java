@@ -1,6 +1,7 @@
 package com.seattlesolvers.solverslib.util;
 
 import java.util.Objects;
+import java.util.function.LongSupplier;
 
 /**
  * A generic debouncer that works across type.
@@ -12,6 +13,7 @@ import java.util.Objects;
 public class GenericDebouncer<T> {
     private double debounce;
 
+    private final LongSupplier nanoClock;
     private long previousTime;
     private T state;
     private T lastInput;
@@ -23,8 +25,31 @@ public class GenericDebouncer<T> {
      * @param initial What the initial value is
      */
     public GenericDebouncer(double debounce, T initial) {
+        this(debounce, initial, System::nanoTime);
+    }
+
+    /**
+     * Creates a fully specified debouncer that reads time from the given clock instead of
+     * {@link System#nanoTime()}. A fake clock makes the debouncer deterministic in unit tests.
+     *
+     * @param debounce Debounce time in milliseconds
+     * @param initial What the initial value is
+     * @param nanoClock Time source in nanoseconds, only the differences between reads matter
+     */
+    public GenericDebouncer(double debounce, T initial, LongSupplier nanoClock) {
         this.debounce = debounce;
+        this.nanoClock = nanoClock;
         reset(initial);
+    }
+
+    /**
+     * Changes the debounce time, for example to tune it live.
+     * It does not restart a count that is already running.
+     *
+     * @param debounce Debounce time in milliseconds
+     */
+    public void setDebounce(double debounce) {
+        this.debounce = debounce;
     }
 
     /**
@@ -36,11 +61,11 @@ public class GenericDebouncer<T> {
     public T calculate(T input) {
         if (!Objects.equals(input, lastInput)) {
             lastInput = input;
-            previousTime = System.nanoTime();
+            previousTime = nanoClock.getAsLong();
         }
 
         // This will still work before the first input change
-        if (System.nanoTime() - previousTime >= debounce * 1e6) {
+        if (nanoClock.getAsLong() - previousTime >= debounce * 1e6) {
             state = input;
         }
 
