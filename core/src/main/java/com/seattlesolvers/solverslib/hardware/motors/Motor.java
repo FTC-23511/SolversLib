@@ -303,7 +303,12 @@ public class Motor implements HardwareDevice {
      */
     public void set(double output) {
         double power;
-        if (runmode == RunMode.VelocityControl) {
+        if (runmode == RunMode.VelocityControl && output == 0
+                && motor.getZeroPowerBehavior() == DcMotor.ZeroPowerBehavior.BRAKE) {
+            // The PID/feedforward output is almost never exactly 0, so the hardware brake would never engage
+            power = 0;
+            veloController.reset();
+        } else if (runmode == RunMode.VelocityControl) {
             double speed = bufferFraction * output * ACHIEVABLE_MAX_TICKS_PER_SECOND;
             double velocity = veloController.calculate(getVelocity(), speed) + feedforward.calculate(speed, encoder.getAcceleration());
             power = velocity / ACHIEVABLE_MAX_TICKS_PER_SECOND;
