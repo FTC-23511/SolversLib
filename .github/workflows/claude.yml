@@ -1,37 +1,128 @@
-name: Claude Code
+name: Claude Review
+
+# Reviews every new PR and issue, and whenever an admin comments @claude.
+# To turn it all off: gh variable set CLAUDE_REVIEWS_ENABLED --body false
 
 on:
+  pull_request_target:
+    types: [opened, ready_for_review]
+  issues:
+    types: [opened]
   issue_comment:
     types: [created]
 
+env:
+  GH_REPO: ${{ github.repository }}
+  NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+
 jobs:
-  claude:
-    # The action itself refuses anyone without write access
+  # Only admins can use @claude, and automatic reviews have daily limits
+  gate:
     if: |
       vars.CLAUDE_REVIEWS_ENABLED != 'false' &&
-      contains(github.event.comment.body, '@claude')
+      github.event.sender.type != 'Bot' &&
+      github.event.pull_request.draft != true &&
+      (github.event_name != 'issue_comment' || contains(github.event.comment.body, '@claude'))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_PER_USER: 3
+          MAX_TOTAL: 10
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "issue_comment" ]; then
+            ROLE=$(gh api "repos/$GH_REPO/collaborators/$GITHUB_ACTOR/permission" --jq .permission)
+            if [ "$ROLE" = "admin" ]; then
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice::Only admins can use @claude"
+            fi
+            exit 0
+          fi
+
+          SINCE=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          MINE=0
+          TOTAL=0
+          for EVENT in pull_request_target issues; do
+            RUNS=(gh api -X GET "repos/$GH_REPO/actions/workflows/claude.yml/runs" -f event="$EVENT" -f created=">=$SINCE" --jq .total_count)
+            COUNT=$("${RUNS[@]}" -f actor="$GITHUB_ACTOR")
+            MINE=$((MINE + COUNT))
+            COUNT=$("${RUNS[@]}")
+            TOTAL=$((TOTAL + COUNT))
+          done
+          echo "user: $MINE/$MAX_PER_USER, repo: $TOTAL/$MAX_TOTAL"
+          if [ "$MINE" -le "$MAX_PER_USER" ] && [ "$TOTAL" -le "$MAX_TOTAL" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Daily Claude review limit reached, skipping"
+          fi
+
+  review:
+    needs: gate
+    if: needs.gate.outputs.ok == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
       issues: read
-      id-token: write
-      actions: read
     steps:
-      - uses: actions/checkout@v6
+      # Checks out master. Never point this at the PR's code, this job has secrets.
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
           persist-credentials: false
 
-      - uses: anthropics/claude-code-action@v1
+      - uses: actions/setup-python@v7
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          allow_fork_prs: "true"
-          additional_permissions: |
-            actions: read
-          claude_args: |
-            --model claude-sonnet-5-6
-            --max-turns 30
-            --max-budget-usd 2
-            --disallowedTools "Bash(git push:*)"
+          python-version: "3.13"
+
+      - run: pip install anthropic==2.25.0
+
+      - name: Get the PR or issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_PR: ${{ github.event.pull_request != null || github.event.issue.pull_request != null }}
+        run: |
+          mkdir "$RUNNER_TEMP/context"
+          cd "$RUNNER_TEMP/context"
+          if [ "$IS_PR" = "true" ]; then
+            gh pr view "$NUMBER" --json title,body,author,comments > details.json
+            gh pr diff "$NUMBER" > changes.diff
+          else
+            gh issue view "$NUMBER" --json title,body,author,comments > details.json
+          fi
+
+      - name: Review it
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          REQUEST: ${{ github.event.comment.body }}
+          MAX_COST: ${{ github.event_name == 'issue_comment' && '2' || '1' }}
+        run: python3 .github/scripts/claude_review.py "$RUNNER_TEMP/context" "$RUNNER_TEMP/review.md"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: review
+          path: ${{ runner.temp }}/review.md
+          retention-days: 1
+
+  # Separate job so the one that reads untrusted PRs can't write to the repo
+  post:
+    needs: review
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: review
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GH_REPO/issues/$NUMBER/comments" -F body=@review.md --silent
