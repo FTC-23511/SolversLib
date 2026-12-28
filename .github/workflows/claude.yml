@@ -1,0 +1,37 @@
+name: Claude Code
+
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  claude:
+    # The action itself refuses anyone without write access
+    if: |
+      vars.CLAUDE_REVIEWS_ENABLED != 'false' &&
+      contains(github.event.comment.body, '@claude')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          allow_fork_prs: "true"
+          additional_permissions: |
+            actions: read
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 30
+            --max-budget-usd 2
+            --disallowedTools "Bash(git push:*)"
