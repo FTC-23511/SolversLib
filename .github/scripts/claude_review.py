@@ -21,12 +21,12 @@ import sys
 import anthropic
 from anthropic import beta_tool
 
-MODEL = "claude-sonnet-5-6"
+MODEL = "claude-opus-5-6"
 # Dollars per million tokens for MODEL, update these if you change it
-PRICE_INPUT = 2.00
-PRICE_CACHE_WRITE = 2.50
-PRICE_CACHE_READ = 0.10
-PRICE_OUTPUT = 10.00
+PRICE_INPUT = 4.00
+PRICE_CACHE_WRITE = 5.00
+PRICE_CACHE_READ = 0.20
+PRICE_OUTPUT = 20.00
 
 MAX_TURNS = 30
 MAX_DIFF_CHARS = 300_000
