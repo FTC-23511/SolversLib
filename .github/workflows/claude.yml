@@ -122,7 +122,16 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: review
+      # Posts as the SolversLib Reviewer app, or as github-actions if it isn't set up
+      - uses: actions/create-github-app-token@v3
+        id: app
+        if: vars.REVIEWER_CLIENT_ID != ''
+        with:
+          client-id: ${{ vars.REVIEWER_CLIENT_ID }}
+          private-key: ${{ secrets.REVIEWER_PRIVATE_KEY }}
+          permission-issues: write
+          permission-pull-requests: write
       - name: Post the review
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
         run: gh api "repos/$GH_REPO/issues/$NUMBER/comments" -F body=@review.md --silent
