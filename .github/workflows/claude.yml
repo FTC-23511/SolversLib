@@ -13,6 +13,7 @@ on:
 
 env:
   GH_REPO: ${{ github.repository }}
+  IS_PR: ${{ github.event.pull_request != null || github.event.issue.pull_request != null }}
   NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
 
 jobs:
@@ -87,12 +88,12 @@ jobs:
       - name: Get the PR or issue
         env:
           GH_TOKEN: ${{ github.token }}
-          IS_PR: ${{ github.event.pull_request != null || github.event.issue.pull_request != null }}
         run: |
           mkdir "$RUNNER_TEMP/context"
           cd "$RUNNER_TEMP/context"
           if [ "$IS_PR" = "true" ]; then
-            gh pr view "$NUMBER" --json title,body,author,comments > details.json
+            gh pr view "$NUMBER" --json title,body,author,comments,headRefOid > details.json
+            gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/comments" --jq '.[] | {user: .user.login, path, line, body}' > review_comments.jsonl
             gh pr diff "$NUMBER" > changes.diff
           else
             gh issue view "$NUMBER" --json title,body,author,comments > details.json
@@ -103,12 +104,12 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           REQUEST: ${{ github.event.comment.body }}
           MAX_COST: ${{ github.event_name == 'issue_comment' && '2' || '1' }}
-        run: python3 .github/scripts/claude_review.py "$RUNNER_TEMP/context" "$RUNNER_TEMP/review.md"
+        run: python3 .github/scripts/claude_review.py "$RUNNER_TEMP/context" "$RUNNER_TEMP/review.json"
 
       - uses: actions/upload-artifact@v7
         with:
           name: review
-          path: ${{ runner.temp }}/review.md
+          path: ${{ runner.temp }}/review.json
           retention-days: 1
 
   # Separate job so the one that reads untrusted PRs can't write to the repo
@@ -134,4 +135,15 @@ jobs:
       - name: Post the review
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-        run: gh api "repos/$GH_REPO/issues/$NUMBER/comments" -F body=@review.md --silent
+        run: |
+          if [ "$IS_PR" = "true" ]; then
+            if gh api "repos/$GH_REPO/pulls/$NUMBER/reviews" --input review.json --silent; then
+              exit 0
+            fi
+            # Can happen if the PR changed during the review, so put it all in one comment
+            echo "::warning::GitHub rejected the inline comments, posting a normal comment"
+            jq '{body: ([.body] + [.comments[] | "`\(.path):\(.line)`: \(.body)"] | join("\n\n"))}' review.json > comment.json
+          else
+            mv review.json comment.json
+          fi
+          gh api "repos/$GH_REPO/issues/$NUMBER/comments" --input comment.json --silent
